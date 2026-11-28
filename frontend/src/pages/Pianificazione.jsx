@@ -13,9 +13,9 @@ const today = () => new Date().toISOString().slice(0, 10);
 const dd = (g) => { const x = new Date(`${g}T12:00:00`); return { n: x.getDate(), w: "DLMMGVS"[x.getDay()], we: [0, 6].includes(x.getDay()) }; };
 const W = 34;
 
-const Testata = ({ giorni }) => (
+const Testata = ({ giorni, label = "Ordine" }) => (
   <div className="flex border-b border-slate-200 bg-slate-50 text-[10px] text-slate-500">
-    <div className="sticky left-0 z-10 w-64 shrink-0 bg-slate-50 px-3 py-1 font-semibold uppercase tracking-wider">Ordine</div>
+    <div className="sticky left-0 z-10 w-64 shrink-0 bg-slate-50 px-3 py-1 font-semibold uppercase tracking-wider">{label}</div>
     {giorni.map((g) => { const x = dd(g); return <div key={g} style={{ width: W }} className={`shrink-0 py-1 text-center ${x.we ? "bg-slate-100" : ""} ${g === today() ? "font-bold text-blue-700" : ""}`}>{x.w}<br />{x.n}</div>; })}
   </div>
 );
@@ -47,7 +47,7 @@ const RigaOp = ({ o, giorni, colori, onDrop, onSblocca }) => {
 
 const Carico = ({ centri, giorni }) => (
   <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm" data-testid="carico-centri">
-    <div className="min-w-max"><Testata giorni={giorni} />
+    <div className="min-w-max"><Testata giorni={giorni} label="Centro" />
       {centri.map((c) => (
         <div key={c.id} className="flex border-b border-slate-100" data-testid={`carico-row-${c.id}`}>
           <div className="sticky left-0 z-10 w-64 shrink-0 bg-white px-3 py-2 text-xs"><span className="mono font-semibold">{c.codice}</span> {c.descrizione}{c.esterno && <div className="text-[10px] text-violet-700">terzista {c.fornitore}</div>}</div>

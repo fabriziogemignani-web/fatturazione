@@ -65,7 +65,7 @@ export default function CentriLavoro() {
               <tr key={x.id} data-testid={`centro-row-${x.id}`}>
                 <td className="px-4 py-3 mono text-xs font-semibold">{x.codice}</td>
                 <td className="px-4 py-3">{x.descrizione}{x.esterno && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800"><Truck className="h-3 w-3" />terzista {x.fornitore}</span>}</td>
-                <td className="px-4 py-3 text-xs text-slate-600">{x.esterno ? `${x.giorni_terzi || 0} giorni presso terzi` : `${x.ore_giorno ?? 8} h × ${x.macchine ?? 1} · ${(x.giorni ?? [0, 1, 2, 3, 4]).map((i) => GG[i]).join(" ")}${x.chiusure?.length ? ` · ${x.chiusure.length} chiusure` : ""}`}</td>
+                <td className="px-4 py-3 text-xs text-slate-600">{x.esterno ? `${x.giorni_terzi || 0} giorni presso terzi` : `${String(x.ore_giorno ?? 8).replace(".", ",")} h × ${x.macchine ?? 1} · ${(x.giorni ?? [0, 1, 2, 3, 4]).map((i) => GG[i]).join(" ")}${x.chiusure?.length ? ` · ${x.chiusure.length} chiusure` : ""}`}</td>
                 <td className="px-4 py-3 text-right" data-testid={`centro-costo-${x.id}`}>{x.esterno ? `${fmtEUR(x.costo_pezzo || 0)}/pz` : `${fmtEUR(x.costo_orario || 0)}/h`}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right"><Button size="sm" variant="outline" onClick={() => setF({ ...NEW, ...x, giorni: x.giorni ?? NEW.giorni, chiusure: x.chiusure ?? [] })} data-testid={`centro-edit-${x.id}`}><Pencil className="h-3.5 w-3.5" /></Button> <Button size="sm" variant="outline" className="text-rose-600" onClick={() => del(x)} data-testid={`centro-del-${x.id}`}><Trash2 className="h-3.5 w-3.5" /></Button></td>
               </tr>

@@ -33,6 +33,9 @@ class CentroIn(BaseModel):
     costo_pezzo: float = Field(default=0, ge=0, le=100_000)
 
 
+LOCKS: dict = {}
+
+
 def ricalcola_fase(regs: list) -> dict:
     return {"minuti_effettivi": round(sum(x.get("minuti") or 0 for x in regs), 2), "buoni": round(sum(x.get("buoni") or 0 for x in regs), 4),
             "scarti": round(sum(x.get("scarti") or 0 for x in regs), 4), "costo_terzi": round(sum(x.get("costo") or 0 for x in regs), 2)}
@@ -107,7 +110,7 @@ class GeneraIn(BaseModel):
 
 def build(db, tenant, deps) -> APIRouter:
     r = APIRouter(prefix="/api/produzione")
-    ferr, locks = deps["ferr"], {}
+    ferr, locks = deps["ferr"], LOCKS
 
     async def _art(cid, aid, field="article_id"):
         a = await db.articles.find_one({"id": aid, "company_id": cid}, {"_id": 0})
@@ -309,7 +312,9 @@ def build(db, tenant, deps) -> APIRouter:
                 raise HTTPException(404, "Registrazione non trovata")
             if any(x.get("cl_id") for x in old if x["id"] == tid):
                 raise HTTPException(400, "Rientro da conto lavoro: gestiscilo dal documento di conto lavoro")
-            await db.ordini_produzione.update_one({"id": oid, "company_id": t["cid"]}, {"$set": {f"fasi.{idx}.tempi": regs, **{f"fasi.{idx}.{k}": v for k, v in ricalcola_fase(regs).items()}}})
+            tot = ricalcola_fase(regs)
+            st = {f"fasi.{idx}.stato": "sospesa"} if o["fasi"][idx].get("stato") == "completata" and tot["buoni"] < o["quantita"] - 1e-9 else {}
+            await db.ordini_produzione.update_one({"id": oid, "company_id": t["cid"]}, {"$set": {f"fasi.{idx}.tempi": regs, **st, **{f"fasi.{idx}.{k}": v for k, v in tot.items()}}})
         return await _op(t["cid"], oid)
 
     @r.post("/ordini")

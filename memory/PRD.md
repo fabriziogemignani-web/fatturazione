@@ -960,3 +960,13 @@ User choices: create invoices + FatturaPA XML; clienti/fornitori registry; PDF p
 
 
 
+
+
+## 2026-11-28 — Produzione completa: MRP a fasi temporali, pianificazione a capacità, reparto, conto lavoro (stile Panthera)
+- Centri di lavoro: ore/giorno, macchine, giorni lavorativi, chiusure; centri esterni (terzista: fornitore, giorni presso terzi, costo a pezzo).
+- Articoli: lotto_minimo, lead_time_giorni.
+- pianificazione.py: GET /api/produzione/mrp?modo=avanti|indietro (ordini clienti/fornitori/OP aperti, scorta minima, bucket giornalieri, esplosione distinte, lotto min/distinta/multiplo riordino, date e in_ritardo, proposte acquisto per fornitore, dettaglio saldo nel tempo); POST /pianificazione/calcola (capacità finita, avanti o indietro con ripiego in avanti), GET /pianificazione (Gantt + carico), POST ordini/{id}/sposta|sblocca.
+- reparto.py: /api/produzione/reparto/fasi, inizia, dichiara (minuti, buoni, scarti), terzi (documento CL n/anno + PDF conto lavorazione), conto-lavoro rientro con costo terzi nel consuntivo.
+- Frontend: Pianificazione.jsx (Gantt drag&drop, carico centri), Reparto.jsx, Mrp.jsx nuova, CentriLavoro.jsx con calendario; menu pianificazione, reparto. Manuale aggiornato.
+- Test iteration_134 + fix (validazione da, lotto distinta, limite invii terzi, rientro su OP chiuso, lock condiviso, stato fase su cancellazione). 24/24 pytest. Dati TEST_ rimossi.
+- Backlog: offset drag nel Gantt, sequenziamento per centro trascinabile, attrezzaggi dipendenti dalla sequenza.

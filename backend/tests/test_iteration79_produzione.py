@@ -123,7 +123,7 @@ class TestProduzione:
     def test_03_mrp(self):
         m = sess().get(f"{P}/mrp").json()
         prod = {x["article_id"]: x for x in m["produrre"]}
-        acq = {x["article_id"]: x for x in m["acquistare"]}
+        acq = {x["article_id"]: x for g in m["acquistare"] for x in g["lines"]}
         assert prod[ST["PF"]]["quantita"] == 5, m
         assert prod[ST["SL"]]["quantita"] == 10, m  # need 5, lotto 10
         assert [x["article_id"] for x in m["produrre"]].index(ST["PF"]) < [x["article_id"] for x in m["produrre"]].index(ST["SL"])
@@ -234,7 +234,8 @@ class TestProduzione:
         r = s.post(f"{P}/ordini/genera", json={"righe": [{"article_id": x["article_id"], "quantita": x["quantita"], "data": D(0)} for x in m["produrre"]]})
         assert r.status_code == 200, r.text
         assert all(x["origine"] == "mrp" for x in r.json()) and len(r.json()) == 2
-        assert ST["PF"] not in {x["article_id"] for x in s.get(f"{P}/mrp").json()["produrre"]}
+        m2 = s.get(f"{P}/mrp").json()
+        assert ST["PF"] not in {x["article_id"] for x in m2["produrre"]}, [(r["data"], r["tipo"], r["quantita"], r["saldo"]) for r in m2["dettaglio"].get(ST["PF"], {}).get("righe", [])]
 
     def test_12_isolation(self):
         r = sess("bogus").get(f"{P}/ordini")

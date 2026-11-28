@@ -1,0 +1,49 @@
+{
+  "summary": "Tested MRP/pianificazione/reparto/conto lavoro, backend and UI. New suite test_iteration134_mrp_pianificazione.py: 11/12 pass. The one failure: GET /pianificazione?da=bad returns 500. Things verified with exact numbers: centre calendars (giorni filtered to 0-6, chiusure, ore*60*macchine, Saturday centre). External centre without fornitore -> 422. lotto_minimo/lead_time saved and used by MRP (qty 20, lead 6 gg = 2+3+1). Purchase rounded 40->50 and grouped per fornitore with data_ordine/data_consegna. MRP avanti vs indietro dates, dettaglio running balance, open supplier/production order events. Forward scheduling skips the weekend and a closure (480 Mon, Tue closed, 180 Wed), external phase takes 3 calendar days, C2 works Saturday. Indietro ends on data_consegna; an OP whose start would be in the past falls back to forward and is flagged in_ritardo. Sposta locks the OP and calcola keeps it locked; sblocca works; a past date is moved to today. Reparto: 400 on a pianificato OP; inizia/dichiara (sospesa -> completata at buoni>=qty or with the flag); OP goes to in_corso; centre filter. Terzi: CL 1/2026, rientro above residuo -> 422, partial then full -> rientrato and phase completata. costo_terzi goes into eff_lavorazioni (210 and 360 verified) and costo_pezzo into std_lavorazioni. PDF contains 'Conto lavorazione'. UI E2E all worked: centre dialog (toggles, chiusure, external with Radix fornitore select), article Lotto minimo/Lead time, MRP modo switch, genera OP + auto-schedule, Crea ordine fornitore dialog prefilled (party, qty 50, consegna), op-piano and 'in ritardo' in the OP list, Gantt drag&drop -> lock icon -> sblocca, week nav prev/next/oggi, Carico centri %, Reparto cards, Inizia/Dichiara/Invia a terzista/Rientro (exceeding residuo shows a toast), CL PDF fetch 200. Regression test_iteration79_produzione: 10/12. 2 fail because MRP no longer rounds proposals up to the BOM lotto (now uses article lotto_minimo).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/produzione/pianificazione?da=<invalid>", "issue": "500 Internal Server Error (date.fromisoformat ValueError not handled). Validate 'da' (regex/422)."},
+      {"endpoint": "GET /api/produzione/mrp", "issue": "Behaviour change / regression: production proposals are no longer rounded to the distinta 'lotto' (old MRP did; test_iteration79 test_03/test_11 now get 5 instead of 10). Either use max(lotto_minimo, distinta.lotto) or update the old tests intentionally."},
+      {"endpoint": "POST /api/produzione/reparto/ordini/{id}/fasi/{idx}/terzi", "issue": "No check that total sent (terzi_inviati + quantita) <= OP quantity; can send to the terzista more pieces than ordered. The UI also keeps 'Invia a terzista' visible after everything is sent; the default qty is then 0, which gives a 422 toast."},
+      {"endpoint": "POST /api/produzione/reparto/conto-lavoro/{id}/rientro", "issue": "If the OP is completed/closed (versa chiudi) while goods are still at the terzista, the rientro is rejected by _fase ('Ordine già completato'), so the CL can never be closed."},
+      {"endpoint": "produzione.tempo_add/tempo_del vs reparto.dichiara", "issue": "Both read-modify-write fasi.{idx}.tempi but use different lock dicts/keys ('t-cid' in produzione, cid in reparto), so concurrent writes can lose registrations. tempo_add/tempo_del also do not update fase stato (deleting a reparto registration leaves the phase 'completata')."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Reparto CardFase (external phase)", "issue": "'Invia a terzista' button still shown when terzi_inviati >= quantita (default qty 0 -> 422 toast)", "selector": "[data-testid^='fase-terzi-']", "priority": "LOW"},
+      {"component": "Pianificazione Carico tab", "issue": "First column header says 'Ordine' instead of 'Centro' (shared Testata component)", "selector": "[data-testid='carico-centri']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Centri di lavoro dialog / Reparto dialogs (dichiara, terzi, rientro)", "issues": ["Native browser date picker (Input type=date, shows mm/dd/yyyy in the en locale) instead of the shadcn Calendar/DatePicker"]},
+      {"screen": "Centri table", "issues": ["Ore shown as '7.5 h' (dot) instead of the Italian '7,5 h'"]},
+      {"screen": "MRP -> Crea ordine fornitore dialog", "issues": ["The fornitore autocomplete dropdown opens automatically and covers the Data/Note fields even though the party is already prefilled"]},
+      {"screen": "Gantt", "issues": ["Dragging a bar sets the drop cell as the start date even when the user grabs the bar in the middle; consider an offset based on the grab position"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iteration134_mrp_pianificazione.py", "/app/backend/tests/test_iteration79_produzione.py", "/app/test_reports/pytest/pytest_t134.xml"],
+  "action_items": [
+    "Validate the 'da' query param in GET /api/produzione/pianificazione (return 422 instead of 500)",
+    "Decide MRP lot sizing: honour distinta.lotto as well as lotto_minimo (or update test_iteration79 test_03/test_11 expectations)",
+    "Block terzi sends above the OP quantity and hide 'Invia a terzista' when everything has been sent",
+    "Allow rientro (or warn) when the OP is already completato/chiuso",
+    "Share one lock between produzione tempi and reparto dichiara/rientro, and recompute fase stato in tempo_add/tempo_del",
+    "Optional: change the Carico tab header to 'Centro'; use the shadcn date picker in centri/reparto dialogs"
+  ],
+  "critical_code_review_comments": [
+    "pianificazione.vista: _d(da) is unguarded -> 500 on bad input",
+    "MRP lead time uses a generic Mon-Fri calendar (giorni_lav), not centre calendars/closures, so MRP dates can differ from the finite-capacity schedule. Acceptable for an MRP estimate; maybe document it.",
+    "Centro deletion is only blocked when a distinta uses the centre. OPs that reference a deleted centre are scheduled on a phantom 8h Mon-Fri centre (centri.get -> {}).",
+    "In reparto.rientro, _aggiorna (OP update) runs before the conto_lavoro update with no transaction, so a failure between the two leaves the data inconsistent.",
+    "Backend uses date.today() (server UTC) and the frontend uses toISOString() (UTC). Around midnight Italian time the default dates are the previous day."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration134_mrp_pianificazione.py"],
+  "success_rate": {"backend": "92% (11/12 new; regression 10/12 because of the MRP lot-sizing change)", "frontend": "100% of the requested flows worked; minor UI issues only"},
+  "test_credentials": "Bearer session token created via mongosh (test_session_t134_admin), UI via cookie session_token + localStorage fe_company_id",
+  "seed_data_creation": "Created company TEST_T134 Pianif <run> Srl with parties/centri/articles/BOM/orders/OPs/CL. All of it was deleted at the end (companies count = 0). No other TEST_ companies existed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend/tests && pytest test_iteration134_mrp_pianificazione.py -n 0 (about 11s; dates are computed from today; it creates and deletes its own TEST_T134 company). T134_KEEP=1 with -k 'test_01 or test_02 or test_03 or test_04' gives a company with centri C1/C2/E1, PF with BOM (Taglio C1, Zincatura E1 external, Montaggio C2) and a customer order for UI tests; clean afterwards with python -c 'import test_iteration134_mrp_pianificazione as t; t.clean()'. Radix NSelect is used for the centro fornitore and the reparto centre filter (click the trigger, then get_by_role('option')). In headless mode the CL PDF popup stays at about:blank (blob nav), but the request returns 200 application/pdf."
+}

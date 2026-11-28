@@ -4,7 +4,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ordini_core import OP_APERTI, STATI_APERTI
@@ -235,7 +235,7 @@ def build(db, tenant, deps) -> APIRouter:
         return {"ok": True}
 
     @r.get("/pianificazione")
-    async def vista(da: Optional[str] = None, giorni: int = 28, t: dict = Depends(tenant)):
+    async def vista(da: Optional[str] = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"), giorni: int = 28, t: dict = Depends(tenant)):
         cid = t["cid"]
         start = _d(da) if da else date.today()
         giorni = min(max(giorni, 7), 120)
@@ -311,12 +311,16 @@ def build(db, tenant, deps) -> APIRouter:
             safety = float(a.get("scorta_minima") or 0)
             saldo = float(a.get("giacenza") or 0)
             righe = [{"data": oggi.isoformat(), "tipo": "giacenza", "rif": "Giacenza attuale", "quantita": round(saldo, 4), "saldo": round(saldo, 4)}]
-            evs = sorted(ev[aid], key=lambda x: (x["data"], x["quantita"] < 0))
-            punti = [{"data": oggi.isoformat(), "quantita": 0, "tipo": "_start", "rif": ""}] + evs
-            for e in punti:
-                saldo += e["quantita"]
-                if e["tipo"] != "_start":
-                    righe.append({**e, "saldo": round(saldo, 4)})
+            gruppi_d = {oggi.isoformat(): []}
+            for x in ev[aid]:
+                gruppi_d.setdefault(max(x["data"], oggi.isoformat()), []).append(x)
+            for g in sorted(gruppi_d):
+                rif = ""
+                for x in sorted(gruppi_d[g], key=lambda x: x["quantita"] < 0):
+                    saldo += x["quantita"]
+                    righe.append({**x, "saldo": round(saldo, 4)})
+                    rif = rif or (x["rif"] if x["quantita"] < 0 else "")
+                e = {"data": g, "rif": rif}
                 if saldo >= safety - 1e-9:
                     continue
                 need = safety - saldo
@@ -324,7 +328,7 @@ def build(db, tenant, deps) -> APIRouter:
                 lm = float(a.get("lotto_minimo") or 0)
                 q = max(need, lm)
                 if aid in bom:
-                    q = round(q, 4)
+                    q = round(max(q, float(bom[aid].get("lotto") or 0)), 4)
                     lt = lead_produzione(bom[aid], a, centri, q)
                     if modo == "indietro":
                         ini = giorni_lav(due, lt, False)

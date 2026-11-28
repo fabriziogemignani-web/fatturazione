@@ -48,7 +48,7 @@ const CardFase = ({ x, act }) => (
     <div className="mt-1 text-[11px] text-slate-500">{x.centro}{x.esterno && ` · ${x.fornitore}`}{x.inizio_prev && ` · previsto ${fmtDate(x.inizio_prev)}→${fmtDate(x.fine_prev)}`}{x.data_consegna && ` · consegna ${fmtDate(x.data_consegna)}`}{x.operatore && ` · ${x.operatore}`}</div>
     {x.fase_precedente_aperta && <div className="mt-1 flex items-center gap-1 text-[11px] text-amber-700"><AlertTriangle className="h-3 w-3" />Fase precedente aperta: {x.fase_precedente_aperta}</div>}
     <div className="mt-3 flex gap-2">
-      {x.esterno ? <Button size="sm" onClick={() => act("terzi", x)} data-testid={`fase-terzi-${x.op_id}-${x.idx}`}><Truck className="mr-1 h-3.5 w-3.5" />Invia a terzista</Button> : <>
+      {x.esterno ? x.terzi_inviati < x.quantita && <Button size="sm" onClick={() => act("terzi", x)} data-testid={`fase-terzi-${x.op_id}-${x.idx}`}><Truck className="mr-1 h-3.5 w-3.5" />Invia a terzista</Button> : <>
         {x.stato !== "in_lavorazione" && <Button size="sm" variant="outline" onClick={() => act("inizia", x)} data-testid={`fase-inizia-${x.op_id}-${x.idx}`}><Play className="mr-1 h-3.5 w-3.5" />Inizia</Button>}
         <Button size="sm" onClick={() => act("dichiara", x)} data-testid={`fase-dichiara-${x.op_id}-${x.idx}`}><CheckCircle2 className="mr-1 h-3.5 w-3.5" />Dichiara</Button></>}
     </div>

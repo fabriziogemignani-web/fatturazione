@@ -15,7 +15,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from estratto import itd
-from produzione import ricalcola_fase
+from produzione import LOCKS, ricalcola_fase
 
 DATE_RX = r"^\d{4}-\d{2}-\d{2}$"
 
@@ -83,13 +83,18 @@ def _pdf(comp: dict, d: dict) -> bytes:
 
 def build(db, tenant, deps) -> APIRouter:
     r = APIRouter(prefix="/api/produzione/reparto")
-    ferr, locks = deps["ferr"], {}
+    ferr = deps["ferr"]
 
-    async def _fase(cid, oid, idx):
+    class _L:
+        def setdefault(self, cid, _):
+            return LOCKS.setdefault(f"t-{cid}", asyncio.Lock())
+    locks = _L()
+
+    async def _fase(cid, oid, idx, aperto=True):
         o = await db.ordini_produzione.find_one({"id": oid, "company_id": cid}, {"_id": 0})
         if not o:
             raise HTTPException(404, "Ordine di produzione non trovato")
-        if o["status"] not in ("lanciato", "in_corso"):
+        if aperto and o["status"] not in ("lanciato", "in_corso"):
             raise HTTPException(400, "Lancia l'ordine prima di avanzare le fasi" if o["status"] == "pianificato" else "Ordine gi\u00e0 completato o chiuso")
         if not 0 <= idx < len(o["fasi"]):
             raise HTTPException(404, "Fase non trovata")
@@ -99,7 +104,7 @@ def build(db, tenant, deps) -> APIRouter:
         tot = ricalcola_fase(regs)
         if stato != "completata" and tot["buoni"] >= o["quantita"] - 1e-9:
             stato = "completata"
-        st_op = "in_corso" if o["status"] == "lanciato" else o["status"]
+        st_op = "in_corso" if o["status"] in ("lanciato", "pianificato") else o["status"]
         await db.ordini_produzione.update_one({"id": o["id"], "company_id": o["company_id"]}, {"$set": {f"fasi.{idx}.tempi": regs, f"fasi.{idx}.stato": stato, "status": st_op,
                                                                                                      **{f"fasi.{idx}.{k}": v for k, v in tot.items()}, **(extra or {})}})
 
@@ -161,6 +166,8 @@ def build(db, tenant, deps) -> APIRouter:
         async with locks.setdefault(cid, asyncio.Lock()):
             o, f = await _fase(cid, oid, idx)
             c = await db.centri_lavoro.find_one({"id": f["centro_id"], "company_id": cid}, {"_id": 0})
+            if (f.get("terzi_inviati") or 0) + body.quantita > o["quantita"] + 1e-9:
+                raise ferr(422, "quantita", f"Già inviati {f.get('terzi_inviati') or 0:g} su {o['quantita']:g}: non puoi inviare più della quantità dell'ordine")
             if not c or not c.get("esterno") or not c.get("fornitore_id"):
                 raise HTTPException(400, "La fase non \u00e8 su un centro esterno con fornitore: impostalo in Centri di lavoro")
             p = await db.parties.find_one({"id": c["fornitore_id"], "company_id": cid}, {"_id": 0, "listino": 0})
@@ -202,7 +209,7 @@ def build(db, tenant, deps) -> APIRouter:
                 raise ferr(422, "buoni", "Indica i pezzi rientrati")
             if q > d["quantita"] - d["rientrata"] + 1e-9:
                 raise ferr(422, "buoni", f"Rientro superiore al residuo presso il terzista ({round(d['quantita'] - d['rientrata'], 4):g})")
-            o, f = await _fase(cid, d["op_id"], d["fase_idx"])
+            o, f = await _fase(cid, d["op_id"], d["fase_idx"], aperto=False)
             costo = round(q * body.costo_unitario, 2)
             rid = str(uuid.uuid4())
             regs = (f.get("tempi") or []) + [{"id": rid, "data": body.data, "minuti": 0, "buoni": body.buoni, "scarti": body.scarti, "costo": costo, "cl_id": clid,
