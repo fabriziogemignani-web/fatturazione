@@ -112,7 +112,7 @@ export default function Produzione() {
                 <td className="px-4 py-3"><div className="mono text-xs font-semibold">{o.numero_display}</div><div className="text-xs text-slate-500">{fmtDate(o.data)}</div></td>
                 <td className="px-4 py-3"><span className="mono text-xs">{o.codice}</span> {o.descrizione}</td>
                 <td className="px-4 py-3 text-xs">{ORIG[o.origine]}{o.ordine_cliente && <div>{o.ordine_cliente} · {o.cliente}</div>}</td>
-                <td className="px-4 py-3">{o.data_consegna ? fmtDate(o.data_consegna) : "—"}</td>
+                <td className="px-4 py-3">{o.data_consegna ? fmtDate(o.data_consegna) : "—"}{o.data_inizio && <div className={`text-xs ${o.in_ritardo ? "font-semibold text-rose-700" : "text-slate-500"}`} data-testid={`op-piano-${o.id}`}>piano {fmtDate(o.data_inizio)} → {fmtDate(o.data_fine)}{o.in_ritardo ? " · in ritardo" : ""}</div>}</td>
                 <td className="px-4 py-3 text-right font-semibold" data-testid={`op-prodotta-${o.id}`}>{o.prodotta} / {o.quantita}</td>
                 <td className="px-4 py-3"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATI[o.status][1]}`} data-testid={`op-stato-${o.id}`}>{STATI[o.status][0]}</span></td>
                 <td className="whitespace-nowrap px-4 py-3 text-right">

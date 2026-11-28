@@ -94,6 +94,8 @@ import liquidazione_pdf  # noqa: E402
 import certificazione  # noqa: E402
 import ordini as ordini_mod  # noqa: E402
 import produzione as produzione_mod  # noqa: E402
+import pianificazione as pianificazione_mod  # noqa: E402
+import reparto as reparto_mod  # noqa: E402
 import codici_tributo  # noqa: E402
 import integrita  # noqa: E402
 import audit as audit_mod  # noqa: E402
@@ -1691,6 +1693,8 @@ class ArticleIn(BaseModel):
     gestione_magazzino: bool = False
     scorta_minima: float = Field(default=0, ge=0)
     scorta_riordino: float = Field(default=0, ge=0)
+    lotto_minimo: float = Field(default=0, ge=0)
+    lead_time_giorni: int = Field(default=0, ge=0, le=365)
     fornitore_abituale: Optional[str] = Field(default="", max_length=120)
     conto_ricavo: Optional[str] = Field(default="", max_length=12)
     conto_costo: Optional[str] = Field(default="", max_length=12)
@@ -5200,6 +5204,8 @@ app.include_router(cons.build(db, tenant, tenant_accounting, tenant_admin, {
 ddt_router = ddt_mod.build(db, tenant, {"ferr": ferr, "aliquote": ALIQUOTE, "nature": NATURE, "LineIn": LineIn, "InvoiceIn": InvoiceIn, "create_invoice": create_invoice})
 app.include_router(ddt_router)
 app.include_router(produzione_mod.build(db, tenant, {"ferr": ferr}))
+app.include_router(pianificazione_mod.build(db, tenant, {"ferr": ferr}))
+app.include_router(reparto_mod.build(db, tenant, {"ferr": ferr}))
 app.include_router(ordini_mod.build(db, tenant, {"ferr": ferr, "aliquote": ALIQUOTE, "nature": NATURE, "ddt": ddt_router, "smtp": _company_smtp, "send_email": send_email}))
 app.include_router(ddt_mod.build_public(db))
 app.include_router(porto_mod.build(db, tenant, {"ferr": ferr, "now_iso": now_iso, "LineIn": LineIn, "InvoiceIn": InvoiceIn, "create_invoice": create_invoice}))

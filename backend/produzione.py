@@ -23,6 +23,23 @@ class CentroIn(BaseModel):
     codice: str = Field(min_length=1, max_length=20)
     descrizione: str = Field(min_length=1, max_length=120)
     costo_orario: float = Field(default=0, ge=0, le=100_000)
+    ore_giorno: float = Field(default=8, gt=0, le=24)
+    macchine: int = Field(default=1, ge=1, le=50)
+    giorni: List[int] = Field(default_factory=lambda: [0, 1, 2, 3, 4], max_length=7)
+    chiusure: List[str] = Field(default_factory=list, max_length=400)
+    esterno: bool = False
+    fornitore_id: Optional[str] = Field(default="", max_length=40)
+    giorni_terzi: int = Field(default=0, ge=0, le=365)
+    costo_pezzo: float = Field(default=0, ge=0, le=100_000)
+
+
+def ricalcola_fase(regs: list) -> dict:
+    return {"minuti_effettivi": round(sum(x.get("minuti") or 0 for x in regs), 2), "buoni": round(sum(x.get("buoni") or 0 for x in regs), 4),
+            "scarti": round(sum(x.get("scarti") or 0 for x in regs), 4), "costo_terzi": round(sum(x.get("costo") or 0 for x in regs), 2)}
+
+
+def _lav_std(f: dict, setup: float, q: float) -> float:
+    return (setup + f["minuti_pezzo"] * q) / 60 * f["costo_orario"] + (f.get("costo_pezzo") or 0) * q
 
 
 class CompIn(BaseModel):
@@ -70,8 +87,8 @@ class TempoIn(BaseModel):
 
 def consuntivo(o: dict) -> dict:
     base = o["prodotta"] or o["quantita"]
-    std_lav = sum((f["setup_min"] + f["minuti_pezzo"] * base) / 60 * f["costo_orario"] for f in o["fasi"])
-    eff_lav = sum((f.get("minuti_effettivi") or 0) / 60 * f["costo_orario"] for f in o["fasi"])
+    std_lav = sum(_lav_std(f, f["setup_min"], base) for f in o["fasi"])
+    eff_lav = sum((f.get("minuti_effettivi") or 0) / 60 * f["costo_orario"] + (f.get("costo_terzi") or 0) for f in o["fasi"])
     vs = [v for v in o["versamenti"] if not v.get("annullato")]
     std_mat = o["costo_standard"]["materiali"] * base
     eff_mat = sum(v["costo_materiali"] for v in vs) if vs else std_mat
@@ -81,7 +98,7 @@ def consuntivo(o: dict) -> dict:
             "std_unitario": round(std / base, 4), "eff_unitario": round(eff / base, 4),
             "minuti_previsti": round(sum(f["setup_min"] + f["minuti_pezzo"] * base for f in o["fasi"]), 2),
             "minuti_effettivi": round(sum(f.get("minuti_effettivi") or 0 for f in o["fasi"]), 2),
-            "fasi_mancanti": sum(1 for f in o["fasi"] if not f.get("minuti_effettivi"))}
+            "fasi_mancanti": sum(1 for f in o["fasi"] if not f.get("minuti_effettivi") and not f.get("costo_terzi"))}
 
 
 class GeneraIn(BaseModel):
@@ -98,6 +115,20 @@ def build(db, tenant, deps) -> APIRouter:
             raise ferr(422, field, "Articolo non trovato")
         return a
 
+    async def _prep_centro(cid, body: CentroIn) -> dict:
+        d = body.model_dump()
+        d["giorni"] = sorted({g for g in body.giorni if 0 <= g <= 6})
+        d["chiusure"] = sorted({x for x in body.chiusure if len(x) == 10})
+        d["fornitore"] = ""
+        if body.esterno:
+            p = await db.parties.find_one({"id": body.fornitore_id, "company_id": cid, "tipo": "fornitore"}, {"_id": 0, "denominazione": 1})
+            if not p:
+                raise ferr(422, "fornitore_id", "Scegli il fornitore che esegue la lavorazione")
+            d["fornitore"] = p["denominazione"]
+        else:
+            d["fornitore_id"] = ""
+        return d
+
     # ---- centri di lavoro
     @r.get("/centri")
     async def centri(t: dict = Depends(tenant)):
@@ -107,7 +138,7 @@ def build(db, tenant, deps) -> APIRouter:
     async def centro_crea(body: CentroIn, t: dict = Depends(tenant)):
         if await db.centri_lavoro.find_one({"company_id": t["cid"], "codice": body.codice}):
             raise ferr(409, "codice", "Codice gi\u00e0 usato")
-        c = {"id": str(uuid.uuid4()), "company_id": t["cid"], **body.model_dump()}
+        c = {"id": str(uuid.uuid4()), "company_id": t["cid"], **await _prep_centro(t["cid"], body)}
         await db.centri_lavoro.insert_one(dict(c))
         c.pop("_id", None)
         return c
@@ -116,7 +147,7 @@ def build(db, tenant, deps) -> APIRouter:
     async def centro_mod(cid_: str, body: CentroIn, t: dict = Depends(tenant)):
         if await db.centri_lavoro.find_one({"company_id": t["cid"], "codice": body.codice, "id": {"$ne": cid_}}):
             raise ferr(409, "codice", "Codice gi\u00e0 usato")
-        res = await db.centri_lavoro.update_one({"id": cid_, "company_id": t["cid"]}, {"$set": body.model_dump()})
+        res = await db.centri_lavoro.update_one({"id": cid_, "company_id": t["cid"]}, {"$set": await _prep_centro(t["cid"], body)})
         if not res.matched_count:
             raise HTTPException(404, "Centro di lavoro non trovato")
         return {"ok": True}
@@ -139,11 +170,12 @@ def build(db, tenant, deps) -> APIRouter:
             sub = await _costo(cid, c["article_id"], centri_map, seen + (aid,))
             mat += c["quantita"] * (sub["materiali"] + sub["lavorazioni"])
         for f in d["fasi"]:
-            lav += (f["setup_min"] / d["lotto"] + f["minuti_pezzo"]) / 60 * (centri_map.get(f["centro_id"]) or 0)
+            cm = centri_map.get(f["centro_id"]) or {}
+            lav += (f["setup_min"] / d["lotto"] + f["minuti_pezzo"]) / 60 * (cm.get("costo_orario") or 0) + (cm.get("costo_pezzo") or 0)
         return {"materiali": round(mat, 4), "lavorazioni": round(lav, 4)}
 
     async def _centri_map(cid):
-        return {c["id"]: c["costo_orario"] async for c in db.centri_lavoro.find({"company_id": cid}, {"_id": 0, "id": 1, "costo_orario": 1})}
+        return {c["id"]: c async for c in db.centri_lavoro.find({"company_id": cid}, {"_id": 0, "id": 1, "costo_orario": 1, "costo_pezzo": 1})}
 
     async def _usa(cid, aid, target, seen=()) -> bool:
         if aid == target:
@@ -211,7 +243,9 @@ def build(db, tenant, deps) -> APIRouter:
             anno = int(body.data[:4])
             last = await db.ordini_produzione.find_one({"company_id": cid, "anno": anno}, {"_id": 0, "numero": 1}, sort=[("numero", -1)])
             n = ((last or {}).get("numero") or 0) + 1
-            fasi = [{**f, "centro": centri.get(f["centro_id"], {}).get("descrizione", ""), "costo_orario": cm.get(f["centro_id"]) or 0,
+            fasi = [{**f, "centro": centri.get(f["centro_id"], {}).get("descrizione", ""), "costo_orario": (cm.get(f["centro_id"]) or {}).get("costo_orario") or 0,
+                     "costo_pezzo": (cm.get(f["centro_id"]) or {}).get("costo_pezzo") or 0, "esterno": bool(centri.get(f["centro_id"], {}).get("esterno")),
+                     "fornitore": centri.get(f["centro_id"], {}).get("fornitore") or "", "stato": "da_fare",
                      "minuti_previsti": round(f["setup_min"] + f["minuti_pezzo"] * body.quantita, 2)} for f in d["fasi"]]
             op = {"id": str(uuid.uuid4()), "company_id": cid, "anno": anno, "numero": n, "numero_display": f"OP {n}/{anno}", **body.model_dump(),
                   "codice": d["codice"], "descrizione": d["descrizione"], "unita_misura": d["unita_misura"], "lotto": d["lotto"],
@@ -262,7 +296,7 @@ def build(db, tenant, deps) -> APIRouter:
             o = await _fase(t["cid"], oid, idx)
             f = o["fasi"][idx]
             regs = (f.get("tempi") or []) + [{"id": str(uuid.uuid4()), **body.model_dump(), "at": _now(), "by": t["user"].get("name") or t["user"]["email"]}]
-            await db.ordini_produzione.update_one({"id": oid, "company_id": t["cid"]}, {"$set": {f"fasi.{idx}.tempi": regs, f"fasi.{idx}.minuti_effettivi": round(sum(x["minuti"] for x in regs), 2)}})
+            await db.ordini_produzione.update_one({"id": oid, "company_id": t["cid"]}, {"$set": {f"fasi.{idx}.tempi": regs, **{f"fasi.{idx}.{k}": v for k, v in ricalcola_fase(regs).items()}}})
         return await _op(t["cid"], oid)
 
     @r.delete("/ordini/{oid}/fasi/{idx}/tempi/{tid}")
@@ -273,7 +307,9 @@ def build(db, tenant, deps) -> APIRouter:
             regs = [x for x in old if x["id"] != tid]
             if len(regs) == len(old):
                 raise HTTPException(404, "Registrazione non trovata")
-            await db.ordini_produzione.update_one({"id": oid, "company_id": t["cid"]}, {"$set": {f"fasi.{idx}.tempi": regs, f"fasi.{idx}.minuti_effettivi": round(sum(x["minuti"] for x in regs), 2)}})
+            if any(x.get("cl_id") for x in old if x["id"] == tid):
+                raise HTTPException(400, "Rientro da conto lavoro: gestiscilo dal documento di conto lavoro")
+            await db.ordini_produzione.update_one({"id": oid, "company_id": t["cid"]}, {"$set": {f"fasi.{idx}.tempi": regs, **{f"fasi.{idx}.{k}": v for k, v in ricalcola_fase(regs).items()}}})
         return await _op(t["cid"], oid)
 
     @r.post("/ordini")
@@ -344,7 +380,7 @@ def build(db, tenant, deps) -> APIRouter:
             if carenze and not body.forza:
                 raise HTTPException(409, {"message": "Componenti insufficienti in magazzino", "carenze": carenze})
             primo = not any(not v.get("annullato") for v in o["versamenti"])
-            lav = sum(((f["setup_min"] if primo else 0) + f["minuti_pezzo"] * body.quantita) / 60 * f["costo_orario"] for f in o["fasi"])
+            lav = sum(_lav_std(f, f["setup_min"] if primo else 0, body.quantita) for f in o["fasi"])
             vid, doc = str(uuid.uuid4()), f"{o['numero_display']}"
             base = {"company_id": cid, "data": body.data, "documento": doc, "versamento_id": vid, "op_id": oid, "created_at": _now(), "created_by": u.get("name") or u.get("email")}
             for c in o["componenti"]:
@@ -390,43 +426,5 @@ def build(db, tenant, deps) -> APIRouter:
             await recompute_article(db, cid, aid)
         await aggiorna_impegni(db, cid, [o["article_id"]] + [c["article_id"] for c in o["componenti"]])
         return await _op(cid, oid)
-
-    # ---- MRP
-    @r.get("/mrp")
-    async def mrp(t: dict = Depends(tenant)):
-        cid = t["cid"]
-        arts = {a["id"]: a async for a in db.articles.find({"company_id": cid, "gestione_magazzino": True}, {"_id": 0})}
-        bom = {d["article_id"]: d async for d in db.distinte.find({"company_id": cid}, {"_id": 0})}
-        llc = {}
-
-        def level(aid, depth=0, seen=()):
-            if aid in seen:
-                return
-            llc[aid] = max(llc.get(aid, 0), depth)
-            for c in (bom.get(aid) or {}).get("componenti", []):
-                level(c["article_id"], depth + 1, seen + (aid,))
-        for aid in list(arts) + list(bom):
-            level(aid)
-        disp = {aid: (a.get("giacenza") or 0) - (a.get("impegnato") or 0) + (a.get("ordinato") or 0) for aid, a in arts.items()}
-        prod, acq = [], []
-        for aid in sorted(arts, key=lambda x: llc.get(x, 0)):
-            a = arts[aid]
-            need = round((a.get("scorta_minima") or 0) - disp[aid], 4)
-            if need <= 1e-9:
-                continue
-            if aid in bom:
-                q = round(max(need, bom[aid]["lotto"]), 4)
-                for c in bom[aid]["componenti"]:
-                    if c["article_id"] in disp:
-                        disp[c["article_id"]] -= c["quantita"] * q
-                prod.append({"article_id": aid, "codice": a["codice"], "descrizione": a["descrizione"], "quantita": q, "disponibilita": round(disp[aid], 4),
-                             "scorta_minima": a.get("scorta_minima") or 0, "livello": llc.get(aid, 0)})
-            else:
-                q = round(max(need, a.get("scorta_riordino") or 0), 4)
-                acq.append({"article_id": aid, "codice": a["codice"], "descrizione": a["descrizione"], "quantita": q, "disponibilita": round(disp[aid], 4),
-                            "fornitore_abituale": a.get("fornitore_abituale") or "", "unita_misura": a.get("unita_misura") or "", "aliquota": a.get("aliquota", 22),
-                            "natura": a.get("natura") or "", "prezzo_unitario": round(float(a.get("costo_medio") or 0), 4)})
-            disp[aid] += q
-        return {"produrre": prod, "acquistare": acq}
 
     return r

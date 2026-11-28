@@ -20,6 +20,7 @@ MENU = [
     ("porto-contratti", "Porto turistico", "Contratti di ormeggio"), ("porto-transiti", "Porto turistico", "Transiti"),
     ("porto-barche", "Porto turistico", "Barche e armatori"), ("porto-config", "Porto turistico", "Configurazione porto"),
     ("produzione", "Produzione", "Ordini di produzione"), ("distinte-base", "Produzione", "Distinte base e cicli"), ("centri-lavoro", "Produzione", "Centri di lavoro"), ("mrp", "Produzione", "Fabbisogno materiali (MRP)"),
+    ("pianificazione", "Produzione", "Pianificazione e carico centri"), ("reparto", "Produzione", "Avanzamento reparto e terzisti"),
     ("anagrafiche", "Anagrafiche", "Clienti e fornitori"), ("articoli", "Anagrafiche", "Articoli e servizi"),
     ("arch-carica", "Archivio fatture", "Carica fatture"), ("arch-attive", "Archivio fatture", "Fatture attive archiviate"),
     ("arch-passive", "Archivio fatture", "Fatture passive archiviate"), ("arch-anagrafiche", "Archivio fatture", "Clienti e fornitori archivio"),
@@ -48,7 +49,7 @@ def menu_for(method: str, path: str):
     if s0 == "produzione":
         if method == "GET" and s1 in ("distinte", "centri"):
             return None
-        return {"distinte": "distinte-base", "centri": "centri-lavoro", "mrp": "mrp"}.get(s1, "produzione")
+        return {"distinte": "distinte-base", "centri": "centri-lavoro", "mrp": "mrp", "pianificazione": "pianificazione", "reparto": "reparto"}.get(s1, "produzione")
     if s0 == "porto":
         if s1 in ("mappa", "planning"):
             return "porto-" + s1

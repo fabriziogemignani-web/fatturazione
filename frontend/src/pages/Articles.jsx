@@ -15,7 +15,7 @@ import { ContoSelect, useConti } from "@/components/ContoSelect";
 import { useCompany } from "@/context/CompanyContext";
 import { mods } from "@/lib/moduli";
 
-const EMPTY = { codice: "", descrizione: "", unita_misura: "", prezzo: "", aliquota: 22, natura: null, gestione_magazzino: false, scorta_minima: "", scorta_riordino: "", fornitore_abituale: "", conto_ricavo: "", conto_costo: "" };
+const EMPTY = { codice: "", descrizione: "", unita_misura: "", prezzo: "", aliquota: 22, natura: null, gestione_magazzino: false, scorta_minima: "", scorta_riordino: "", lotto_minimo: "", lead_time_giorni: "", fornitore_abituale: "", conto_ricavo: "", conto_costo: "" };
 
 const Sel = ({ value, onChange, options, testId }) => (
   <Select value={value} onValueChange={onChange}>
@@ -34,7 +34,7 @@ const ArticleDialog = ({ open, onOpenChange, item, onSaved }) => {
 
   const save = async () => {
     try {
-      const body = { ...f, prezzo: Number(f.prezzo || 0), scorta_minima: Number(f.scorta_minima || 0), scorta_riordino: Number(f.scorta_riordino || 0) };
+      const body = { ...f, prezzo: Number(f.prezzo || 0), scorta_minima: Number(f.scorta_minima || 0), scorta_riordino: Number(f.scorta_riordino || 0), lotto_minimo: Number(f.lotto_minimo || 0), lead_time_giorni: parseInt(f.lead_time_giorni || 0, 10) || 0 };
       item ? await api.put(`/articles/${item.id}`, body) : await api.post("/articles", body);
       toast.success("Articolo salvato");
       onSaved();
@@ -75,6 +75,8 @@ const ArticleDialog = ({ open, onOpenChange, item, onSaved }) => {
                 <Field label="Scorta minima" name="scorta_minima"><Input type="number" min={0} step="any" value={f.scorta_minima} onChange={(e) => set("scorta_minima", e.target.value)} data-testid="article-scorta-min-input" /></Field>
                 <Field label="Quantità di riordino" name="scorta_riordino"><Input type="number" min={0} step="any" value={f.scorta_riordino} onChange={(e) => set("scorta_riordino", e.target.value)} data-testid="article-scorta-riordino-input" /></Field>
                 <Field label="Fornitore abituale" name="fornitore_abituale"><Input value={f.fornitore_abituale || ""} onChange={(e) => set("fornitore_abituale", e.target.value)} data-testid="article-fornitore-input" /></Field>
+                <Field label="Lotto minimo (MRP)" name="lotto_minimo"><Input type="number" min={0} step="any" value={f.lotto_minimo ?? ""} onChange={(e) => set("lotto_minimo", e.target.value)} data-testid="article-lotto-minimo-input" /></Field>
+                <Field label="Tempo di approvvigionamento (giorni lav.)" name="lead_time_giorni"><Input type="number" min={0} step={1} value={f.lead_time_giorni ?? ""} onChange={(e) => set("lead_time_giorni", e.target.value)} data-testid="article-lead-time-input" /></Field>
                 {item && <p className="text-xs text-slate-500 sm:col-span-3">Giacenza attuale {item.giacenza ?? 0} {item.unita_misura} · costo medio {fmtEUR(item.costo_medio || 0)}. Carichi e scarichi si registrano nel Magazzino.</p>}
               </div>
             )}

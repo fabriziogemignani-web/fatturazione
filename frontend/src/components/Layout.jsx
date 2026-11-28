@@ -81,6 +81,8 @@ const NAV = [
     { to: "/produzione/distinte", label: "Distinte base e cicli", icon: Network, id: "distinte-base", diritto: "articoli_magazzino" },
     { to: "/produzione/centri", label: "Centri di lavoro", icon: Cog, id: "centri-lavoro", diritto: "articoli_magazzino" },
     { to: "/produzione/mrp", label: "Fabbisogno materiali (MRP)", icon: Calculator, id: "mrp", diritto: "articoli_magazzino" },
+    { to: "/produzione/pianificazione", label: "Pianificazione e carico", icon: CalendarRange, id: "pianificazione", diritto: "articoli_magazzino" },
+    { to: "/produzione/reparto", label: "Avanzamento reparto", icon: ClipboardList, id: "reparto", diritto: "articoli_magazzino" },
   ] },
   { title: "Anagrafiche", id: "archivi", items: [
     { to: "/anagrafiche", label: "Clienti e fornitori", icon: Users2, id: "anagrafiche" },

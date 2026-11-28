@@ -41,7 +41,7 @@ export const OrdineDialog = ({ tipo, ordine, bozza, open, onOpenChange, onSaved,
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!open) return;
-    setF(ordine ? { ...NEW, ...ordine, destinazione: ordine.destinazione || null } : bozza ? { ...NEW, data: today(), party_id: bozza.party_id || "", note: bozza.note ?? "Riordino articoli sottoscorta", lines: bozza.lines } : { ...NEW, data: today() });
+    setF(ordine ? { ...NEW, ...ordine, destinazione: ordine.destinazione || null } : bozza ? { ...NEW, data: today(), party_id: bozza.party_id || "", note: bozza.note ?? "Riordino articoli sottoscorta", data_consegna: bozza.data_consegna || "", lines: bozza.lines } : { ...NEW, data: today() });
     api.get("/parties", { params: { tipo } }).then(({ data }) => setParties(data)).catch(() => {});
     api.get("/articles").then(({ data }) => setArts(data)).catch(() => {});
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps

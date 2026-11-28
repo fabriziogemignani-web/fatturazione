@@ -36,6 +36,8 @@ import Produzione from "@/pages/Produzione";
 import DistinteBase from "@/pages/DistinteBase";
 import CentriLavoro from "@/pages/CentriLavoro";
 import Mrp from "@/pages/Mrp";
+import Pianificazione from "@/pages/Pianificazione";
+import Reparto from "@/pages/Reparto";
 import DdtEditor from "@/pages/DdtEditor";
 import FatturazioneDifferita from "@/pages/FatturazioneDifferita";
 import FirmaDdtPublic from "@/pages/FirmaDdtPublic";
@@ -145,6 +147,8 @@ function AppRouter() {
       <Route path="/produzione/distinte" element={inLayout(<DistinteBase />)} />
       <Route path="/produzione/centri" element={inLayout(<CentriLavoro />)} />
       <Route path="/produzione/mrp" element={inLayout(<Mrp />)} />
+      <Route path="/produzione/pianificazione" element={inLayout(<Pianificazione />)} />
+      <Route path="/produzione/reparto" element={inLayout(<Reparto />)} />
       <Route path="/ddt/nuovo" element={inLayout(<DdtEditor />)} />
       <Route path="/ddt/:id" element={inLayout(<DdtEditor />)} />
       <Route path="/fatturazione-differita" element={inLayout(<FatturazioneDifferita />)} />
